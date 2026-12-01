@@ -26,7 +26,7 @@ struct PeerConnection {
     std::string peer_name;
     std::mutex send_mutex;
     std::atomic<bool> active{true};
-    
+
     // File sending state
     std::atomic<bool> fileReqWait{false};
     std::atomic<uint32_t> resumeOffset{0};
@@ -58,12 +58,12 @@ void packet_send_msg(std::shared_ptr<PeerConnection> peer, const std::string& ms
 
 bool performHandshake(int socket, std::shared_ptr<PeerConnection> peer, bool isInitiator) {
     if (!peer->crypto->generateECDHKeyPair()) return false;
-    
+
     if (!net.sendData(socket, peer->crypto->getPublicKey())) return false;
-    
+
     std::vector<uint8_t> peer_pub_key;
     if (!net.receiveData(socket, peer_pub_key)) return false;
-    
+
     if (!peer->crypto->computeSharedSecret(peer_pub_key)) return false;
 
     // Exchange names
@@ -72,7 +72,7 @@ bool performHandshake(int socket, std::shared_ptr<PeerConnection> peer, bool isI
         if (isInitiator) {
             std::vector<uint8_t> my_name_plain(my_name.begin(), my_name.end());
             net.sendData(socket, peer->crypto->encrypt(my_name_plain));
-            
+
             std::vector<uint8_t> their_name_cipher;
             if (!net.receiveData(socket, their_name_cipher)) return false;
             std::vector<uint8_t> their_name_plain = peer->crypto->decrypt(their_name_cipher);
@@ -82,7 +82,7 @@ bool performHandshake(int socket, std::shared_ptr<PeerConnection> peer, bool isI
             if (!net.receiveData(socket, their_name_cipher)) return false;
             std::vector<uint8_t> their_name_plain = peer->crypto->decrypt(their_name_cipher);
             their_name.assign(their_name_plain.begin(), their_name_plain.end());
-            
+
             std::vector<uint8_t> my_name_plain(my_name.begin(), my_name.end());
             net.sendData(socket, peer->crypto->encrypt(my_name_plain));
         }
@@ -102,13 +102,13 @@ void sendFileWorker(std::string filePath, uint32_t offset, uint32_t totalSize, s
         return;
     }
     file.seekg(offset);
-    
+
     std::filesystem::path p(filePath);
     std::string filename = p.filename().string();
-    
+
     const size_t CHUNK_SIZE = 65536; // 64KB
     std::vector<uint8_t> buffer(CHUNK_SIZE);
-    
+
     uint32_t sent = offset;
     int lastPercent = -1;
 
@@ -116,11 +116,11 @@ void sendFileWorker(std::string filePath, uint32_t offset, uint32_t totalSize, s
         file.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
         size_t bytesRead = file.gcount();
         if (bytesRead == 0) break;
-        
+
         std::vector<uint8_t> plain(1 + bytesRead);
         plain[0] = 0x04; // chunk type
         std::memcpy(&plain[1], buffer.data(), bytesRead);
-        
+
         try {
             std::lock_guard<std::mutex> lock(peer->send_mutex);
             std::vector<uint8_t> cipher = peer->crypto->encrypt(plain);
@@ -137,7 +137,7 @@ void sendFileWorker(std::string filePath, uint32_t offset, uint32_t totalSize, s
             lastPercent = pct;
         }
     }
-    
+
     if (peer->active && appRunning) {
         std::vector<uint8_t> plain(1, 0x05); // EOF type
         try {
@@ -174,36 +174,36 @@ void receiveThread(std::shared_ptr<PeerConnection> peer) {
                 uint32_t size_net;
                 std::memcpy(&size_net, &decrypted[1], 4);
                 uint32_t totalSize = ntohl(size_net);
-                
+
                 uint16_t namelen_net;
                 std::memcpy(&namelen_net, &decrypted[5], 2);
                 uint16_t namelen = ntohs(namelen_net);
-                
+
                 if (decrypted.size() < 7ULL + namelen) continue;
                 std::string name(decrypted.begin() + 7, decrypted.begin() + 7 + namelen);
-                
+
                 std::string name_stem = std::filesystem::path(name).stem().string();
                 std::string name_ext = std::filesystem::path(name).extension().string();
                 std::string baseSavePath = "received_" + name;
-                
+
                 int counter = 1;
                 while (std::filesystem::exists(baseSavePath)) {
                     baseSavePath = "received_" + name_stem + "_" + std::to_string(counter) + name_ext;
                     counter++;
                 }
-                
+
                 std::string savePath = baseSavePath + ".part";
                 peer->active_recv_filename = baseSavePath;
-                
+
                 uint32_t offset = 0;
                 if (std::filesystem::exists(savePath)) {
                     offset = std::filesystem::file_size(savePath);
                     if (offset > totalSize) offset = totalSize;
                 }
-                
+
                 if (peer->active_recv_file && peer->active_recv_file->is_open()) peer->active_recv_file->close();
                 peer->active_recv_file = std::make_unique<std::ofstream>(savePath, std::ios::binary | std::ios::app);
-                
+
                 peer->active_recv_total_size = totalSize;
                 peer->active_recv_progress_size = offset;
                 peer->active_recv_last_pct = (totalSize > 0) ? (int)((offset * 100.0) / totalSize) : 100;
@@ -215,7 +215,7 @@ void receiveThread(std::shared_ptr<PeerConnection> peer) {
                 uint16_t nl_net = htons(namelen);
                 std::memcpy(&plain[5], &nl_net, 2);
                 std::memcpy(&plain[7], name.data(), namelen);
-                
+
                 {
                     std::lock_guard<std::mutex> lock(peer->send_mutex);
                     net.sendData(peer->socket, peer->crypto->encrypt(plain));
@@ -228,14 +228,14 @@ void receiveThread(std::shared_ptr<PeerConnection> peer) {
                 uint32_t offset_net;
                 std::memcpy(&offset_net, &decrypted[1], 4);
                 peer->resumeOffset = ntohl(offset_net);
-                
+
                 uint16_t nl_net;
                 std::memcpy(&nl_net, &decrypted[5], 2);
                 uint16_t namelen = ntohs(nl_net);
-                
+
                 if (decrypted.size() < 7ULL + namelen) continue;
                 std::string name(decrypted.begin() + 7, decrypted.begin() + 7 + namelen);
-                
+
                 peer->fileReqWait = false;
             } else if (type == 0x04) {
                 if (peer->active_recv_file && peer->active_recv_file->is_open()) {
@@ -251,7 +251,7 @@ void receiveThread(std::shared_ptr<PeerConnection> peer) {
                 }
             } else if (type == 0x05) {
                 if (peer->active_recv_file && peer->active_recv_file->is_open()) peer->active_recv_file->close();
-                
+
                 std::string finalPath = peer->active_recv_filename;
                 std::string partPath = finalPath + ".part";
                 if (std::filesystem::exists(partPath)) {
@@ -283,7 +283,7 @@ void receiveThread(std::shared_ptr<PeerConnection> peer) {
             std::cout.flush();
         }
     }
-    
+
     // Cleanup
     net.closeSocket(peer->socket);
     std::lock_guard<std::mutex> lock(peers_mutex);
@@ -319,7 +319,7 @@ void acceptThread(int server_socket) {
             auto peer = std::make_shared<PeerConnection>();
             peer->socket = client_socket;
             peer->crypto = std::make_unique<CryptoHandler>();
-            
+
             if (performHandshake(client_socket, peer, false)) {
                 NetworkManager::setSocketTimeout(client_socket, 60);
                 std::lock_guard<std::mutex> lock(peers_mutex);
@@ -327,7 +327,7 @@ void acceptThread(int server_socket) {
                 std::cout << "\n[System] Peer '" << peer->peer_name << "' connected!\n";
                 std::cout << "[System] Safety Number: " << peer->crypto->getFingerprint() << "\n> ";
                 std::cout.flush();
-                
+
                 std::thread r(receiveThread, peer);
                 r.detach();
             } else {
@@ -377,7 +377,7 @@ int main(int argc, char* argv[]) {
         std::cout << "> ";
         std::cout.flush();
         if (!std::getline(std::cin, input)) break;
-        
+
         while (!input.empty() && (input.back() == '\r' || input.back() == '\n' || input.back() == ' ')) input.pop_back();
         while (!input.empty() && (input.front() == ' ' || input.front() == '\t')) input.erase(0, 1);
         if (input.empty()) continue;
@@ -408,14 +408,14 @@ int main(int argc, char* argv[]) {
                     auto peer = std::make_shared<PeerConnection>();
                     peer->socket = sock;
                     peer->crypto = std::make_unique<CryptoHandler>();
-                    
+
                     if (performHandshake(sock, peer, true)) {
                         NetworkManager::setSocketTimeout(sock, 60);
                         std::lock_guard<std::mutex> lock(peers_mutex);
                         active_peers[peer->peer_name] = peer;
                         std::cout << "[System] Connected to peer '" << peer->peer_name << "'!\n";
                         std::cout << "[System] Safety Number: " << peer->crypto->getFingerprint() << "\n";
-                        
+
                         std::thread r(receiveThread, peer);
                         r.detach();
                     } else {
@@ -445,7 +445,7 @@ int main(int argc, char* argv[]) {
             std::string path;
             ss >> target_name;
             std::getline(ss, path);
-            
+
             while (!path.empty() && (path.front() == ' ' || path.front() == '\t' || path.front() == '"' || path.front() == '\'')) path.erase(0, 1);
             while (!path.empty() && (path.back() == '"' || path.back() == '\'')) path.pop_back();
             while (!path.empty() && (path.back() == ' ' || path.back() == '\t')) path.pop_back();
@@ -455,7 +455,7 @@ int main(int argc, char* argv[]) {
                 std::lock_guard<std::mutex> lock(peers_mutex);
                 if (active_peers.count(target_name)) target_peer = active_peers[target_name];
             }
-            
+
             if (!target_peer) {
                 std::cout << "[System] Peer '" << target_name << "' not found.\n";
                 continue;
@@ -484,13 +484,13 @@ int main(int argc, char* argv[]) {
                     std::lock_guard<std::mutex> lock(target_peer->send_mutex);
                     net.sendData(target_peer->socket, target_peer->crypto->encrypt(plain));
                 }
-                
+
                 int timeouts = 150;
                 while (target_peer->fileReqWait && timeouts > 0 && target_peer->active) {
                     std::this_thread::sleep_for(std::chrono::milliseconds(100));
                     timeouts--;
                 }
-                
+
                 if (!target_peer->fileReqWait && target_peer->active) {
                     std::cout << "[System] Uploading to " << target_name << ". Resuming from byte " << target_peer->resumeOffset.load() << "...\n";
                     std::thread t(sendFileWorker, path, target_peer->resumeOffset.load(), size, target_peer);
@@ -510,13 +510,13 @@ int main(int argc, char* argv[]) {
             if (space_pos != std::string::npos) {
                 std::string target_name = input.substr(1, space_pos - 1);
                 std::string msg = input.substr(space_pos + 1);
-                
+
                 std::shared_ptr<PeerConnection> target_peer;
                 {
                     std::lock_guard<std::mutex> lock(peers_mutex);
                     if (active_peers.count(target_name)) target_peer = active_peers[target_name];
                 }
-                
+
                 if (target_peer) {
                     packet_send_msg(target_peer, msg);
                 } else {

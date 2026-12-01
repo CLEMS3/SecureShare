@@ -120,10 +120,10 @@ void CryptoHandler::deriveAESKey() {
 
 std::string CryptoHandler::getFingerprint() const {
     if (sharedSecret.empty()) return "No shared secret established.";
-    
+
     unsigned char hash[SHA256_DIGEST_LENGTH];
     SHA256(sharedSecret.data(), sharedSecret.size(), hash);
-    
+
     std::stringstream ss;
     for (int i = 0; i < SHA256_DIGEST_LENGTH; ++i) {
         ss << std::hex << std::setw(2) << std::setfill('0') << (int)hash[i];
@@ -162,7 +162,7 @@ std::vector<uint8_t> CryptoHandler::encrypt(const std::vector<uint8_t>& plaintex
         throw std::runtime_error("EncryptFinal failed");
     }
     ciphertext_len += len;
-    
+
     // Get the GCM tag
     std::vector<uint8_t> tag(16);
     if (1 != EVP_CIPHER_CTX_ctrl(ctx, EVP_CTRL_GCM_GET_TAG, 16, tag.data())) {

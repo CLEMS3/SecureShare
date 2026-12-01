@@ -1,7 +1,16 @@
+# Build output
 *.o
+secureshare
 secure_chat
+
+# Files received or being received during tests
+received_*
+*.part
+
+# Local test data
 test_files/
-.DS_Store
 *.mp4
 *.txt
-*.part
+
+# OS
+.DS_Store
