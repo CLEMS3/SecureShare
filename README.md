@@ -1,4 +1,4 @@
-# SecureShare — End-to-End Encrypted P2P Chat & File Transfer
+# SecureShare - End-to-End Encrypted P2P Chat & File Transfer
 
 A peer-to-peer command-line tool for exchanging **end-to-end encrypted messages and files**, written in C++17 directly on raw TCP sockets, with OpenSSL for the cryptography. There is no central server: every node both listens for and opens connections.
 
